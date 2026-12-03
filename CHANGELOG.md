@@ -2,6 +2,11 @@
 
 All notable changes to `spatie-laravel-slack-alerts` will be documented in this file.
 
+## 0.1.1 - 2026-12-03
+
+- Select webhooks, queues and message options directly on an injected `SlackAlert`, without cloning it. Selectors now borrow the service and return an independent configured copy.
+- Simplify the README and guides, lead with injection, and use Laravel duration helpers. Move release and CI instructions to maintainer documentation.
+
 ## 0.1.0 - 2026-12-03
 
 - Initial release with Laravel Rust service provider, typed configuration, queued Slack delivery, Block Kit, named and custom webhooks, synchronous sending, legacy payload overrides, and replaceable jobs.

@@ -7,18 +7,13 @@
 This package can quickly send alerts to Slack. You can use this to notify yourself of any noteworthy events happening in your app.
 
 ```rust
-# #[tokio::main]
-# async fn main() -> Result<(), Box<dyn std::error::Error>> {
-# let app = laravel::Application::configure().for_testing(env!("CARGO_MANIFEST_DIR"))
-#     .with_providers(|p| { p.add(spatie_slack_alerts::service_provider()); })
-#     .with_env("SLACK_ALERT_WEBHOOK", "https://example.com/webhook").create();
-# app.scope(async || -> Result<(), Box<dyn std::error::Error>> {
-# let http = laravel::http::client::fake();
-# let alert = app.resolve::<spatie_slack_alerts::SlackAlert>().await;
-alert.message("You have a new subscriber to the newsletter!").await?;
-# http.assert_sent(|r| r.data()["text"] == "You have a new subscriber to the newsletter!");
-# Ok(()) }).await?;
-# Ok(()) }
+use laravel::prelude::*;
+use spatie_slack_alerts::SlackAlert;
+
+async fn notify(alert: Inject<SlackAlert>) -> laravel::Result<()> {
+    alert.message("You have a new subscriber to the newsletter!").await?;
+    Ok(())
+}
 ```
 
 Under the hood, a job is used to communicate with Slack. With an asynchronous queue connection, Slack outages do not interrupt the request that dispatched the alert. Queue dispatch failures and synchronous delivery failures return errors.
@@ -57,30 +52,25 @@ Set `SLACK_ALERT_WEBHOOK` to a valid [Slack webhook URL](https://api.slack.com/m
 
 ## Usage
 
-Inject `SlackAlert` into your handler or job:
+Inject `SlackAlert` into your handler or job, as shown above. To choose another webhook:
 
 ```rust
-use laravel::container::Inject;
+use laravel::prelude::*;
 use spatie_slack_alerts::SlackAlert;
 
 async fn notify(alert: Inject<SlackAlert>) -> laravel::Result<()> {
-    alert.message("A message *with some bold statements*.").await?;
+    alert.to("marketing").message("A message *with some bold statements*.").await?;
     Ok(())
 }
 ```
 
-Send Block Kit blocks with `blocks()`. Choose named or custom webhook URLs with `to()`, and a different queue with `on_queue()`. Use `sync(true)` for immediate delivery. Builder methods consume and return a configured copy; clone the resolved service before changing its options.
+Send Block Kit blocks with `blocks()`. Choose named or custom webhook URLs with `to()`, and a different queue with `on_queue()`. Use `sync(true)` for immediate delivery. These methods return a configured copy without changing the injected service.
 
 The public `Config` exposes the webhook map, enabled flag, queue and job dispatcher. Applications can replace the job to customize retries, timeouts, middleware or delivery. See the [usage guide](https://spatie.be/docs/laravel-slack-alerts-rust/v1/usage).
 
 ## Testing
 
 Use Laravel's queue and HTTP fakes to assert queued alerts and outgoing payloads without contacting Slack. The [testing guide](https://spatie.be/docs/laravel-slack-alerts-rust/v1/testing) includes examples.
-
-```sh
-cargo test --locked --all-targets --all-features
-cargo test --locked --doc --all-features
-```
 
 ## Changelog
 

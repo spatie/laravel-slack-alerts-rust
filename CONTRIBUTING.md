@@ -2,10 +2,20 @@
 
 Please read [Spatie's contribution guidelines](https://github.com/spatie/.github/blob/main/CONTRIBUTING.md).
 
-For Rust changes, run the commands in [docs/testing.md](docs/testing.md). Include a regression test for a bug fix and update the Markdown examples when changing the public API. Follow the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/). Public types should implement `Debug`; fallible operations should return typed errors rather than panic on expected failures.
+For Rust changes, run the commands below. Include a regression test for a bug fix and update the Markdown examples when changing the public API. Follow the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/). Public types should implement `Debug`; fallible operations should return typed errors rather than panic on expected failures.
 
 Keep Cargo.lock committed, including for this library, to make CI and advisory checks reproducible.
 
-Registry publication is disabled. Use lists rather than wide documentation tables; do not add compatibility or parity pages.
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --all-targets --all-features
+cargo test --locked --doc --all-features
+cargo doc --locked --no-deps --all-features
+cargo package --locked
+cargo publish --locked --dry-run
+```
 
-For registry setup and authorized patch releases, see [releasing](docs/releasing.md).
+CI runs stable checks on Linux, macOS and Windows, Rust 1.99.0 checks on Linux, a security audit, and tests against the oldest supported Laravel Rust (0.1.0) and the newest available release. README and guide examples are compiled by rustdoc; self-contained delivery examples execute against Laravel HTTP fakes.
+
+Keep user documentation in `docs/` and maintainer instructions here or in [RELEASING](RELEASING.md). Use lists rather than wide documentation tables; do not add compatibility or parity pages.
