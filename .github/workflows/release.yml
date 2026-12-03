@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - name: Validate next stable patch release
         env:
-          CRATE_NAME: '{{crate_name}}'
+          CRATE_NAME: 'spatie-laravel-slack-alerts'
         run: |
           python3 - <<'PY'
           import json

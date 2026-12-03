@@ -1,23 +1,31 @@
-# {{description}}
+# Quickly send a message to Slack
 
-Registry publication is disabled while this package is under development.
+[![Crates.io](https://img.shields.io/crates/v/spatie-laravel-slack-alerts.svg?style=flat-square)](https://crates.io/crates/spatie-laravel-slack-alerts)
+[![Tests](https://github.com/spatie/laravel-slack-alerts-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/spatie/laravel-slack-alerts-rust/actions/workflows/ci.yml)
+[![Downloads](https://img.shields.io/crates/d/spatie-laravel-slack-alerts.svg?style=flat-square)](https://crates.io/crates/spatie-laravel-slack-alerts)
 
-<!--delete-->
----
-Use this template to create a Laravel Rust package:
+This package can quickly send alerts to Slack. You can use this to notify yourself of any noteworthy events happening in your app.
 
-1. Press "Use this template" and create a repository named `laravel-<name>-rust`.
-2. Install [GitHub CLI](https://cli.github.com/), run `gh auth login` with repository Administration write access, and clone your new repository with its GitHub `origin` remote.
-3. Run `python3 configure.py` (Windows: `py -3 configure.py`) to replace the placeholders, configure GitHub settings and remove the template-only files. Use `--no-github` for offline/CI configuration.
-4. Have fun creating your package.
+```rust
+# #[tokio::main]
+# async fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let app = laravel::Application::configure().for_testing(env!("CARGO_MANIFEST_DIR"))
+#     .with_providers(|p| { p.add(spatie_slack_alerts::service_provider()); })
+#     .with_env("SLACK_ALERT_WEBHOOK", "https://example.com/webhook").create();
+# app.scope(async || -> Result<(), Box<dyn std::error::Error>> {
+# let http = laravel::http::client::fake();
+# let alert = app.resolve::<spatie_slack_alerts::SlackAlert>().await;
+alert.message("You have a new subscriber to the newsletter!").await?;
+# http.assert_sent(|r| r.data()["text"] == "You have a new subscriber to the newsletter!");
+# Ok(()) }).await?;
+# Ok(()) }
+```
 
-Requires Python 3.11+ for configuration and [Rust](https://rustup.rs/) 1.99+ for the library. See [SKELETON.md](SKELETON.md) for template maintenance and non-interactive use. This template follows `spatie/package-skeleton-laravel` and `spatie/package-skeleton-rust`; there is no `spatie/package-template-laravel` repository.
-
----
-<!--/delete-->
-{{description}}
+Under the hood, a job is used to communicate with Slack. With an asynchronous queue connection, Slack outages do not interrupt the request that dispatched the alert. Queue dispatch failures and synchronous delivery failures return errors.
 
 ## Support us
+
+[<img src="https://spatie.be/github-ad-image/laravel-slack-alerts-rust.jpg" width="419px" />](https://spatie.be/github-ad-click/laravel-slack-alerts-rust)
 
 We invest a lot of resources into creating [best in class open source packages](https://spatie.be/open-source). You can support us by [buying one of our paid products](https://spatie.be/open-source/support-us).
 
@@ -25,82 +33,73 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 ## Installation
 
-Requires Rust 1.99+, `laravel-rust >=0.1.0, <1.0` and `spatie-laravel-package-tools >=0.1.5, <1.0` from crates.io. Use a path dependency during development:
+You can install the package via Cargo:
 
-```toml
-[dependencies]
-{{crate_name}} = { path = "../{{repository}}" }
-laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-features = false }
+```sh
+cargo add spatie-laravel-slack-alerts
 ```
 
-For another repository, use a Git dependency pinned to a reviewed commit. Registry publication is disabled with `publish = false`. No GitHub token is needed for the template's public dependencies. See [installation and setup](docs/installation-and-setup.md).
+Requires Rust 1.99+, Laravel Rust `>=0.1.0, <1.0`, and Laravel Package Tools `>=0.1.5, <1.0`.
+
+Register the provider in your application's `src/app.rs`:
+
+```rust
+use laravel::Application;
+use spatie_slack_alerts::service_provider;
+
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(service_provider());
+    });
+```
+
+Set `SLACK_ALERT_WEBHOOK` to a valid [Slack webhook URL](https://api.slack.com/messaging/webhooks). See [installation and setup](https://spatie.be/docs/laravel-slack-alerts-rust/v1/installation-and-setup) for configuration.
 
 ## Usage
 
+Inject `SlackAlert` into your handler or job:
+
 ```rust
-# #[tokio::main]
-# async fn main() {
-use laravel::{Application, config::Env};
-use {{crate_import}}::{Config, Service, service_provider};
+use laravel::container::Inject;
+use spatie_slack_alerts::SlackAlert;
 
-let app = Application::configure()
-    .replace_env(Env::default())
-    .with_providers(|providers| {
-        providers.add(service_provider());
-    })
-    .create();
-
-assert!(app.config().section::<Config>().enabled);
-assert!(app.resolve::<Service>().await.enabled);
-# }
+async fn notify(alert: Inject<SlackAlert>) -> laravel::Result<()> {
+    alert.message("A message *with some bold statements*.").await?;
+    Ok(())
+}
 ```
 
-See the [usage guide](https://github.com/{{owner}}/{{repository}}/blob/main/docs/usage.md).
+Send Block Kit blocks with `blocks()`. Choose named or custom webhook URLs with `to()`, and a different queue with `on_queue()`. Use `sync(true)` for immediate delivery. Builder methods consume and return a configured copy; clone the resolved service before changing its options.
 
-The provider discovers its derived `Config` section before application configuration. Set `{{env_prefix}}_ENABLED=false` to disable the example service, or override individual fields with `config.section_mut::<Config>()` in `with_config`. Invalid environment values stop startup. Application service bindings still take precedence over the package singleton.
-
-The example runs inside an application's async runtime; rustdoc supplies a hidden Tokio entry point. Real applications can keep their normal environment loading instead of `replace_env(Env::default())`.
+The public `Config` exposes the webhook map, enabled flag, queue and job dispatcher. Applications can replace the job to customize retries, timeouts, middleware or delivery. See the [usage guide](https://spatie.be/docs/laravel-slack-alerts-rust/v1/usage).
 
 ## Testing
+
+Use Laravel's queue and HTTP fakes to assert queued alerts and outgoing payloads without contacting Slack. The [testing guide](https://spatie.be/docs/laravel-slack-alerts-rust/v1/testing) includes examples.
 
 ```sh
 cargo test --locked --all-targets --all-features
 cargo test --locked --doc --all-features
 ```
 
-See [all quality checks](https://github.com/{{owner}}/{{repository}}/blob/main/docs/testing.md). Native Laravel tests send requests through a host route to verify defaults, configuration overrides and service replacements. The README and Markdown guides are tested by rustdoc, including setup on hidden `# ` lines.
-
 ## Changelog
 
-See [CHANGELOG.md](https://github.com/{{owner}}/{{repository}}/blob/main/CHANGELOG.md).
+Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/{{owner}}/{{repository}}/blob/main/CONTRIBUTING.md) and the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/).
+Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
 
-Using an AI coding agent? Load Apollo's [rust-best-practices skill](https://github.com/apollographql/skills/tree/main/skills/rust-best-practices) when writing or reviewing code in this package.
+## Security vulnerabilities
 
-### Release setup
-
-Configuration automatically enables Discussions, disables Projects and Wiki, and creates the `release` environment without required reviewers, with administrator bypass disabled and exactly one custom deployment tag rule, `v*`. An active tag ruleset restricts creation, updates and deletion of `v*` tags to maintainers and admins. Existing protections are verified, never overwritten. Setup requires an authenticated GitHub CLI with Administration write access and organization approval where applicable. No token is stored in this repository.
-
-If setup was skipped or refused, authenticate and run `python3 scripts/setup-github.py`. Review conflicts at [environment settings](https://github.com/{{owner}}/{{repository}}/settings/environments); repository features are at [settings](https://github.com/{{owner}}/{{repository}}/settings). The command exits nonzero if setup remains incomplete, leaves the configured files in place, and prints the remaining steps:
-
-1. Review Cargo.toml and `cargo package --list`, and require [green CI](https://github.com/{{owner}}/{{repository}}/actions/workflows/ci.yml).
-2. Obtain explicit authorization for the first stable manual crates.io publication. If the manifest has `publish = false`, remove it only when authorized. Use a local crates.io token for this initial publication, not a GitHub Actions secret. Trusted publishing cannot create a new crate.
-3. After the crate exists, open [{{crate_name}} settings](https://crates.io/crates/{{crate_name}}/settings) and add a GitHub trusted publisher: owner `{{owner}}`, repository `{{repository}}`, workflow `release.yml`, environment `release`.
-
-The configurator never tags, pushes or publishes. Later authorized releases use the generated workflow and must be the next stable patch on `main`; major and minor releases are rejected. See [releasing](docs/releasing.md).
-
-## Security Vulnerabilities
-
-Report vulnerabilities privately using the instructions in [SECURITY.md](https://github.com/{{owner}}/{{repository}}/blob/main/SECURITY.md).
+Please review [our security policy](SECURITY.md) on how to report security vulnerabilities.
 
 ## Credits
 
-- [{{author_name}}](https://github.com/{{author_username}})
-- [All contributors](https://github.com/{{owner}}/{{repository}}/graphs/contributors)
+- [Niels Vanpachtenbeke](https://github.com/Nielsvanpach)
+- [Freek Van der Herten](https://github.com/freekmurze)
+- [All contributors](https://github.com/spatie/laravel-slack-alerts-rust/graphs/contributors)
 
 ## License
 
-The MIT License (MIT). See [LICENSE.md](https://github.com/{{owner}}/{{repository}}/blob/main/LICENSE.md).
+The MIT License (MIT). Please see [License File](LICENSE.md) for more information.

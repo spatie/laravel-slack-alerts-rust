@@ -1,25 +1,28 @@
 [package]
-name = {{crate_name_quoted}}
+name = "spatie-laravel-slack-alerts"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-authors = [{{author_quoted}}]
-description = {{description_quoted}}
+authors = ["Freek Van der Herten <freek@spatie.be>"]
+description = "Quickly send a message to Slack"
 license = "MIT"
-repository = "https://github.com/{{owner}}/{{repository}}"
-documentation = "https://github.com/{{owner}}/{{repository}}/tree/main/docs"
+repository = "https://github.com/spatie/laravel-slack-alerts-rust"
+documentation = "https://spatie.be/docs/laravel-slack-alerts-rust/v1/introduction"
 readme = "README.md"
 keywords = ["spatie"]
 categories = ["development-tools"]
-publish = false
 include = ["/src/", "/tests/", "!/tests/**/__pycache__/**", "!/tests/**/*.pyc", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/Cargo.lock"]
 
 [lib]
-name = "{{crate_import}}"
+name = "spatie_slack_alerts"
 
 [dependencies]
 laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-features = false }
 spatie-laravel-package-tools = ">=0.1.5, <1.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+url = "2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

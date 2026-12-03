@@ -1,34 +1,156 @@
 #![doc = include_str!("../README.md")]
 
-use laravel::config::Section;
+mod config;
+mod job;
+
+pub use config::{Config, DispatchFuture, DispatchOptions, JobDispatcher};
+pub use job::SendToSlackChannelJob;
+
+use serde_json::Value;
 use spatie_package_tools::Package;
 
-/// Package settings that applications can override during configuration.
-#[derive(Clone, Debug, Section)]
-pub struct Config {
-    /// Whether the package is enabled.
-    #[env("{{env_prefix}}_ENABLED", default = true)]
-    pub enabled: bool,
+/// An alert's configuration or delivery failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A configured webhook is not an HTTP or HTTPS URL. The secret URL is omitted.
+    #[error("The webhook URL for `{0}` must be an HTTP or HTTPS URL with a host.")]
+    InvalidWebhook(String),
+    /// Laravel could not dispatch or execute the job.
+    #[error("{0}")]
+    Dispatch(laravel::Error),
 }
 
-/// An injectable service initialized from the application's final package settings.
-#[derive(Debug)]
-pub struct Service {
-    /// Whether the service is enabled.
-    pub enabled: bool,
+/// A reusable alert builder resolved from the application's final configuration.
+///
+/// Clone it before choosing a webhook or changing per-message options. Sending does not
+/// mutate the builder, so one configured builder can send several messages.
+#[derive(Clone)]
+#[must_use]
+pub struct SlackAlert {
+    config: Config,
+    webhook: String,
+    channel: Option<String>,
+    username: Option<String>,
+    icon_url: Option<String>,
+    icon_emoji: Option<String>,
+    options: DispatchOptions,
 }
 
-/// Register the package's defaults and service with the application.
+impl SlackAlert {
+    /// Create alerts using explicit settings, normally supplied by the service provider.
+    pub fn new(config: Config) -> Self {
+        let options = DispatchOptions {
+            queue: config.queue.clone(),
+            sync: false,
+        };
+        Self {
+            config,
+            webhook: "default".into(),
+            channel: None,
+            username: None,
+            icon_url: None,
+            icon_emoji: None,
+            options,
+        }
+    }
+
+    /// Choose a named webhook or a literal HTTP(S) URL.
+    pub fn to(mut self, webhook: impl Into<String>) -> Self {
+        self.webhook = webhook.into();
+        self
+    }
+
+    /// Override the channel for a legacy incoming webhook.
+    pub fn to_channel(mut self, channel: impl Into<String>) -> Self {
+        self.channel = Some(channel.into());
+        self
+    }
+
+    /// Override the configured queue for this builder.
+    pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
+        self.options.queue = queue.into();
+        self
+    }
+
+    /// Run jobs immediately instead of pushing them to the configured queue.
+    pub fn sync(mut self, sync: bool) -> Self {
+        self.options.sync = sync;
+        self
+    }
+
+    /// Override the display name for a legacy incoming webhook.
+    pub fn with_username(mut self, username: impl Into<String>) -> Self {
+        self.username = Some(username.into());
+        self
+    }
+
+    /// Override the icon URL for a legacy incoming webhook.
+    pub fn with_icon_url(mut self, icon_url: impl Into<String>) -> Self {
+        self.icon_url = Some(icon_url.into());
+        self
+    }
+
+    /// Override the icon emoji for a legacy incoming webhook.
+    pub fn with_icon_emoji(mut self, icon_emoji: impl Into<String>) -> Self {
+        self.icon_emoji = Some(icon_emoji.into());
+        self
+    }
+
+    /// Send text with Slack markup. Disabled alerts and missing webhooks are a no-op.
+    ///
+    /// Returns an error for invalid configured URLs, queue failures or synchronous HTTP failures.
+    pub async fn message(&self, text: impl Into<String>) -> Result<(), Error> {
+        self.send(Some(text.into()), None).await
+    }
+
+    /// Send a set of Slack Block Kit blocks, with the same error policy as [`Self::message`].
+    pub async fn blocks(&self, blocks: Vec<Value>) -> Result<(), Error> {
+        self.send(None, Some(blocks)).await
+    }
+
+    async fn send(&self, text: Option<String>, blocks: Option<Vec<Value>>) -> Result<(), Error> {
+        if !self.config.enabled {
+            return Ok(());
+        }
+        let Some(webhook_url) = self.config.webhook_url(&self.webhook)? else {
+            return Ok(());
+        };
+
+        let job = SendToSlackChannelJob {
+            webhook_url: webhook_url.to_owned(),
+            text,
+            blocks,
+            channel: self.channel.clone(),
+            username: self.username.clone(),
+            icon_url: self.icon_url.clone(),
+            icon_emoji: self.icon_emoji.clone(),
+        };
+
+        (self.config.job)(job, self.options.clone())
+            .await
+            .map_err(Error::Dispatch)?;
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for SlackAlert {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SlackAlert")
+            .field("config", &self.config)
+            .field("options", &self.options)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Register Slack settings and the injectable alert builder using Laravel package tools.
 pub fn service_provider() -> Package {
-    Package::new("{{package_name}}")
+    Package::new("slack-alerts")
         .config(|config, env| {
-            config.discover(env!("CARGO_CRATE_NAME"), env);
+            config.set(Config::from_env(env));
         })
         .register(|app| {
             app.singleton(async |app| {
-                Ok(Service {
-                    enabled: app.config().section::<Config>().enabled,
-                })
+                Ok(SlackAlert::new(app.config().section::<Config>().clone()))
             });
         })
 }
