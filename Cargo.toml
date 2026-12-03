@@ -1,6 +1,6 @@
 [package]
 name = "spatie-laravel-slack-alerts"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
 authors = ["Freek Van der Herten <freek@spatie.be>"]
@@ -11,7 +11,7 @@ documentation = "https://spatie.be/docs/laravel-slack-alerts-rust/v1/introductio
 readme = "README.md"
 keywords = ["spatie"]
 categories = ["development-tools"]
-include = ["/src/", "/tests/", "!/tests/**/__pycache__/**", "!/tests/**/*.pyc", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/Cargo.lock"]
+include = ["/src/", "/tests/", "!/tests/**/__pycache__/**", "!/tests/**/*.pyc", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/RELEASING.md", "/SECURITY.md", "/Cargo.lock"]
 
 [lib]
 name = "spatie_slack_alerts"

@@ -22,8 +22,8 @@ pub enum Error {
 
 /// A reusable alert builder resolved from the application's final configuration.
 ///
-/// Clone it before choosing a webhook or changing per-message options. Sending does not
-/// mutate the builder, so one configured builder can send several messages.
+/// Selecting a webhook or per-message options returns an independent configured copy.
+/// Sending does not mutate the builder, so it can send several messages.
 #[derive(Clone)]
 #[must_use]
 pub struct SlackAlert {
@@ -55,45 +55,57 @@ impl SlackAlert {
     }
 
     /// Choose a named webhook or a literal HTTP(S) URL.
-    pub fn to(mut self, webhook: impl Into<String>) -> Self {
-        self.webhook = webhook.into();
-        self
+    pub fn to(&self, webhook: impl Into<String>) -> Self {
+        Self {
+            webhook: webhook.into(),
+            ..self.clone()
+        }
     }
 
     /// Override the channel for a legacy incoming webhook.
-    pub fn to_channel(mut self, channel: impl Into<String>) -> Self {
-        self.channel = Some(channel.into());
-        self
+    pub fn to_channel(&self, channel: impl Into<String>) -> Self {
+        Self {
+            channel: Some(channel.into()),
+            ..self.clone()
+        }
     }
 
     /// Override the configured queue for this builder.
-    pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
-        self.options.queue = queue.into();
-        self
+    pub fn on_queue(&self, queue: impl Into<String>) -> Self {
+        let mut alert = self.clone();
+        alert.options.queue = queue.into();
+        alert
     }
 
     /// Run jobs immediately instead of pushing them to the configured queue.
-    pub fn sync(mut self, sync: bool) -> Self {
-        self.options.sync = sync;
-        self
+    pub fn sync(&self, sync: bool) -> Self {
+        let mut alert = self.clone();
+        alert.options.sync = sync;
+        alert
     }
 
     /// Override the display name for a legacy incoming webhook.
-    pub fn with_username(mut self, username: impl Into<String>) -> Self {
-        self.username = Some(username.into());
-        self
+    pub fn with_username(&self, username: impl Into<String>) -> Self {
+        Self {
+            username: Some(username.into()),
+            ..self.clone()
+        }
     }
 
     /// Override the icon URL for a legacy incoming webhook.
-    pub fn with_icon_url(mut self, icon_url: impl Into<String>) -> Self {
-        self.icon_url = Some(icon_url.into());
-        self
+    pub fn with_icon_url(&self, icon_url: impl Into<String>) -> Self {
+        Self {
+            icon_url: Some(icon_url.into()),
+            ..self.clone()
+        }
     }
 
     /// Override the icon emoji for a legacy incoming webhook.
-    pub fn with_icon_emoji(mut self, icon_emoji: impl Into<String>) -> Self {
-        self.icon_emoji = Some(icon_emoji.into());
-        self
+    pub fn with_icon_emoji(&self, icon_emoji: impl Into<String>) -> Self {
+        Self {
+            icon_emoji: Some(icon_emoji.into()),
+            ..self.clone()
+        }
     }
 
     /// Send text with Slack markup. Disabled alerts and missing webhooks are a no-op.

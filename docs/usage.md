@@ -6,21 +6,16 @@ weight: 4
 To send a message to Slack, simply call `message()` on the injected `SlackAlert` service and pass it any message you want.
 
 ```rust
-# #[tokio::main]
-# async fn main() -> Result<(), Box<dyn std::error::Error>> {
-# let app = laravel::Application::configure().for_testing(env!("CARGO_MANIFEST_DIR"))
-#     .with_providers(|p| { p.add(spatie_slack_alerts::service_provider()); })
-#     .with_env("SLACK_ALERT_WEBHOOK", "https://example.com/default").create();
-# app.scope(async || -> Result<(), Box<dyn std::error::Error>> {
-# let http = laravel::http::client::fake();
-let alert = app.resolve::<spatie_slack_alerts::SlackAlert>().await;
-alert.message("You have a new subscriber to the newsletter!").await?;
-# http.assert_sent_count(1);
-# Ok(()) }).await?;
-# Ok(()) }
+use laravel::prelude::*;
+use spatie_slack_alerts::SlackAlert;
+
+async fn notify(alert: Inject<SlackAlert>) -> laravel::Result<()> {
+    alert.message("You have a new subscriber to the newsletter!").await?;
+    Ok(())
+}
 ```
 
-Handlers and jobs can request `Inject<SlackAlert>` directly. The service contains final application configuration. Builder methods consume and return `Self`; `(*alert).clone()` gives you an independent builder without changing the injected service.
+The following examples assume an injected `alert`. Selecting a webhook or options returns an independent copy without changing the injected service. Outside handlers and jobs, you can get the service with `laravel::resolve::<SlackAlert>().await?`.
 
 ## Sending blocks
 
@@ -76,7 +71,7 @@ The webhook to use can be chosen using `to()`:
 # app.scope(async || -> Result<(), Box<dyn std::error::Error>> {
 # let http = laravel::http::client::fake();
 # let alert = app.resolve::<spatie_slack_alerts::SlackAlert>().await;
-(*alert).clone().to("marketing")
+alert.to("marketing")
     .message("You have a new subscriber to the newsletter!").await?;
 # http.assert_sent(|r| r.url() == "https://example.com/marketing");
 # Ok(()) }).await?;
@@ -95,7 +90,7 @@ The `to()` function also supports custom webhook URLs:
 # app.scope(async || -> Result<(), Box<dyn std::error::Error>> {
 # let http = laravel::http::client::fake();
 # let alert = app.resolve::<spatie_slack_alerts::SlackAlert>().await;
-(*alert).clone().to("https://custom-url.com/webhook")
+alert.to("https://custom-url.com/webhook")
     .message("Some message.").await?;
 # http.assert_sent(|r| r.url() == "https://custom-url.com/webhook");
 # Ok(()) }).await?;
@@ -137,39 +132,6 @@ You can queue the job to a different queue than the one defined in config using 
 alert.on_queue("some-queue").message("Some message.").await?;
 # Ok(()) }
 ```
-
-### Customizing the job
-
-The default job makes up to three attempts and stops after three errors. To set different retries, timeouts, middleware, or delivery behavior, create your own Laravel job and replace `Config::job`. The callback receives the complete delivery data and the selected queue/synchronous options:
-
-```rust
-use laravel::{Application, queue::{Queueable, job}};
-use spatie_slack_alerts::{Config, SendToSlackChannelJob, service_provider};
-
-#[derive(Debug, Queueable)]
-struct CustomSlackJob {
-    alert: SendToSlackChannelJob,
-}
-
-#[job(tries = 5, timeout = std::time::Duration::from_secs(10))]
-impl CustomSlackJob {
-    async fn handle(self) -> laravel::Result<()> {
-        self.alert.handle().await
-    }
-}
-
-let app = Application::configure()
-#   .for_testing(env!("CARGO_MANIFEST_DIR"))
-    .with_providers(|providers| { providers.add(service_provider()); })
-    .with_config(|config, _| {
-        config.section_mut::<Config>().job = |alert, options| {
-            Box::pin(options.dispatch(CustomSlackJob { alert }))
-        };
-    })
-    .create();
-```
-
-Your job can call `alert.handle().await`, inspect `alert.payload()`, modify its public fields, or replace delivery entirely. `DispatchOptions::dispatch()` works with any Laravel job and respects the queue and sync selection. Normal Laravel job injection is available for application services. Applications can also replace the `SlackAlert` binding in `with_services` or use `app.swap` in tests.
 
 ## Formatting
 
@@ -214,7 +176,7 @@ For legacy incoming webhooks, change the icon next to the display name:
 ```rust
 # use spatie_slack_alerts::SlackAlert;
 # async fn example(alert: SlackAlert) -> Result<(), spatie_slack_alerts::Error> {
-alert.clone().with_icon_url("https://example.com/tiny-icon.jpg").message("Some message.").await?;
+alert.with_icon_url("https://example.com/tiny-icon.jpg").message("Some message.").await?;
 alert.with_icon_emoji(":heart:").message("Some message.").await?;
 # Ok(()) }
 ```
@@ -243,7 +205,7 @@ By default, alerts are sent using jobs. Use `sync(true)` to send an alert immedi
 # app.scope(async || -> Result<(), Box<dyn std::error::Error>> {
 # let http = laravel::http::client::fake();
 # let alert = app.resolve::<spatie_slack_alerts::SlackAlert>().await;
-(*alert).clone().sync(true).message("Some message.").await?;
+alert.sync(true).message("Some message.").await?;
 # http.assert_sent_count(1);
 # Ok(()) }).await?;
 # Ok(()) }
@@ -254,3 +216,36 @@ Disabled alerts and missing webhooks are a no-op. Invalid configured URLs and qu
 ### Usage in tests
 
 Use Laravel's native queue fake to inspect messages, blocks, routing and counts, or the HTTP fake to check delivery without contacting Slack. See [testing](testing.md).
+
+## Customizing the job
+
+The default job makes up to three attempts and stops after three errors. To set different retries, timeouts, middleware, or delivery behavior, create your own Laravel job and replace `Config::job`. The callback receives the complete delivery data and the selected queue/synchronous options:
+
+```rust
+use laravel::{prelude::*, queue::{Queueable, job}};
+use spatie_slack_alerts::{Config, SendToSlackChannelJob, service_provider};
+
+#[derive(Debug, Queueable)]
+struct CustomSlackJob {
+    alert: SendToSlackChannelJob,
+}
+
+#[job(tries = 5, timeout = 10.seconds())]
+impl CustomSlackJob {
+    async fn handle(self) -> laravel::Result<()> {
+        self.alert.handle().await
+    }
+}
+
+let app = Application::configure()
+#   .for_testing(env!("CARGO_MANIFEST_DIR"))
+    .with_providers(|providers| { providers.add(service_provider()); })
+    .with_config(|config, _| {
+        config.section_mut::<Config>().job = |alert, options| {
+            Box::pin(options.dispatch(CustomSlackJob { alert }))
+        };
+    })
+    .create();
+```
+
+Your job can call `alert.handle().await`, inspect `alert.payload()`, modify its public fields, or replace delivery entirely. `DispatchOptions::dispatch()` works with any Laravel job and respects the queue and sync selection. Normal Laravel job injection is available for application services. Applications can also replace the `SlackAlert` binding in `with_services` or use `app.swap` in tests.

@@ -78,14 +78,8 @@ async fn named_and_literal_webhooks_are_independent_of_the_default(app: Applicat
         .webhook_urls
         .insert("marketing".into(), "https://example.com/marketing".into());
     let alert = SlackAlert::new(config);
+    alert.to("marketing").message("Named").await.unwrap();
     alert
-        .clone()
-        .to("marketing")
-        .message("Named")
-        .await
-        .unwrap();
-    alert
-        .clone()
         .to("https://example.com/direct")
         .message("Direct")
         .await
@@ -102,9 +96,8 @@ async fn named_and_literal_webhooks_are_independent_of_the_default(app: Applicat
 #[laravel::test(app = create)]
 async fn text_and_legacy_overrides_reach_slack(app: Application) {
     let http = client::fake();
-    let alert = (*app.resolve::<SlackAlert>().await).clone();
+    let alert = app.resolve::<SlackAlert>().await;
     alert
-        .clone()
         .to_channel("alerts")
         .with_username("Notifier")
         .with_icon_url("https://example.com/icon.jpg")
@@ -116,6 +109,56 @@ async fn text_and_legacy_overrides_reach_slack(app: Application) {
         "type": "mrkdwn", "text": "*bold* <@U123> <!here>", "channel": "alerts",
         "username": "Notifier", "icon_url": "https://example.com/icon.jpg", "icon_emoji": ":heart:"
     }));
+}
+
+#[laravel::test(app = create)]
+async fn borrowed_selectors_keep_injected_and_derived_alerts_independent(app: Application) {
+    let http = client::fake();
+    let queue = queue::fake().except::<SendToSlackChannelJob>();
+    let alert = app.resolve::<SlackAlert>().await;
+    let marketing = alert
+        .to("https://example.com/marketing")
+        .on_queue("marketing");
+    let urgent = marketing
+        .to_channel("urgent")
+        .with_username("Notifier")
+        .with_icon_url("https://example.com/icon.jpg")
+        .with_icon_emoji(":heart:")
+        .on_queue("priority")
+        .sync(true);
+
+    urgent.message("Urgent").await.unwrap();
+    http.assert_sent(|request| {
+        request.url() == "https://example.com/marketing"
+            && request.data()
+                == json!({
+                    "type": "mrkdwn", "text": "Urgent", "channel": "urgent", "username": "Notifier",
+                    "icon_url": "https://example.com/icon.jpg", "icon_emoji": ":heart:"
+                })
+    });
+    queue.assert_nothing_pushed();
+    drop(queue);
+
+    let queue = queue::fake();
+    urgent.sync(false).message("Queued urgent").await.unwrap();
+    marketing.message("Marketing").await.unwrap();
+    alert.message("Default").await.unwrap();
+    queue.assert_pushed_times::<SendToSlackChannelJob>(3);
+    queue.assert_pushed_where::<SendToSlackChannelJob>(|job| {
+        job.text.as_deref() == Some("Queued urgent") && job.queue() == "priority"
+    });
+    queue.assert_pushed_where::<SendToSlackChannelJob>(|job| {
+        job.text.as_deref() == Some("Marketing")
+            && job.webhook_url == "https://example.com/marketing"
+            && job.queue() == "marketing"
+            && job.payload() == json!({"type": "mrkdwn", "text": "Marketing"})
+    });
+    queue.assert_pushed_where::<SendToSlackChannelJob>(|job| {
+        job.text.as_deref() == Some("Default")
+            && job.webhook_url == "https://hooks.slack.com/services/default"
+            && job.queue() == "default"
+            && job.payload() == json!({"type": "mrkdwn", "text": "Default"})
+    });
 }
 
 #[laravel::test(app = create)]
@@ -163,8 +206,8 @@ async fn missing_and_empty_webhooks_do_not_dispatch(app: Application) {
     let queue = queue::fake();
     let alert = SlackAlert::new(Config::default());
     alert.message("Missing default").await.unwrap();
-    (*app.resolve::<SlackAlert>().await)
-        .clone()
+    app.resolve::<SlackAlert>()
+        .await
         .to("missing")
         .message("Unknown")
         .await
@@ -201,8 +244,8 @@ fn invalid_environment_boolean_stops_startup() {
 #[laravel::test(app = create)]
 async fn runtime_queue_selection_overrides_the_configured_queue(app: Application) {
     let queue = queue::fake();
-    (*app.resolve::<SlackAlert>().await)
-        .clone()
+    app.resolve::<SlackAlert>()
+        .await
         .on_queue("priority")
         .message("Urgent")
         .await
@@ -214,8 +257,8 @@ async fn runtime_queue_selection_overrides_the_configured_queue(app: Application
 async fn synchronous_dispatch_executes_instead_of_queueing(app: Application) {
     let http = client::fake();
     let queue = queue::fake().except::<SendToSlackChannelJob>();
-    (*app.resolve::<SlackAlert>().await)
-        .clone()
+    app.resolve::<SlackAlert>()
+        .await
         .sync(true)
         .message("Immediate")
         .await
@@ -227,8 +270,8 @@ async fn synchronous_dispatch_executes_instead_of_queueing(app: Application) {
 #[laravel::test(app = create)]
 async fn sync_false_uses_the_queue_again(app: Application) {
     let queue = queue::fake();
-    (*app.resolve::<SlackAlert>().await)
-        .clone()
+    app.resolve::<SlackAlert>()
+        .await
         .sync(true)
         .sync(false)
         .message("Queued")
@@ -239,7 +282,7 @@ async fn sync_false_uses_the_queue_again(app: Application) {
 
 #[laravel::test(app = create)]
 async fn http_errors_and_connection_failures_reach_the_caller(app: Application) {
-    let alert = (*app.resolve::<SlackAlert>().await).clone().sync(true);
+    let alert = app.resolve::<SlackAlert>().await.sync(true);
     for status in [400, 429, 500] {
         let http = client::fake().with("*", client::response().status(status));
         assert!(alert.message("Fail").await.is_err());
@@ -255,7 +298,7 @@ struct CustomJob {
     alert: SendToSlackChannelJob,
 }
 
-#[job(tries = 5, timeout = std::time::Duration::from_secs(10))]
+#[job(tries = 5, timeout = 10.seconds())]
 impl CustomJob {
     async fn handle(mut self) -> laravel::Result<()> {
         self.alert.username = Some("Custom delivery".into());
@@ -273,9 +316,7 @@ async fn custom_jobs_receive_all_payload_and_dispatch_options() {
         .create();
     app.scope(async || {
         let queue = queue::fake();
-        let alert = (*app.resolve::<SlackAlert>().await)
-            .clone()
-            .on_queue("custom");
+        let alert = app.resolve::<SlackAlert>().await.on_queue("custom");
         alert.message("Replacement").await.unwrap();
         queue.assert_pushed_where::<CustomJob>(|job| {
             job.queue() == "custom" && job.alert.text.as_deref() == Some("Replacement")
@@ -323,8 +364,9 @@ async fn test_time_service_swaps_reach_host_routes(app: Application) {
 #[laravel::test(app = create)]
 async fn webhook_secrets_are_redacted_from_debug(app: Application) {
     let queue = queue::fake();
-    let alert = (*app.resolve::<SlackAlert>().await)
-        .clone()
+    let alert = app
+        .resolve::<SlackAlert>()
+        .await
         .to("https://example.com/secret-token");
     assert!(!format!("{alert:?}").contains("secret-token"));
     assert!(!format!("{:?}", app.config().section::<Config>()).contains("/services/default"));

@@ -3,7 +3,7 @@ title: Testing
 weight: 5
 ---
 
-Use Laravel's native queue fake to test your code without sending messages to Slack. It round-trips jobs through serialization and supports counts, predicates and negative assertions:
+Use Laravel's native queue fake to test your code without sending messages to Slack. Register the package provider and a test webhook in your test application's `create` function first:
 
 ```rust
 # use laravel::Application;
@@ -22,11 +22,20 @@ async fn sends_an_alert(app: Application) {
     app.resolve::<SlackAlert>().await.message("New subscriber!").await.unwrap();
 
     queue.assert_pushed_times::<SendToSlackChannelJob>(1);
-    queue.assert_pushed_where::<SendToSlackChannelJob>(|job| {
-        job.text.as_deref().is_some_and(|text| text.contains("subscriber"))
-            && job.queue() == "default"
-    });
 }
+```
+
+To check the message and queue, use a predicate:
+
+```rust
+# use laravel::queue;
+# use spatie_slack_alerts::SendToSlackChannelJob;
+# fn check(queue: &laravel::queue::QueueFake) {
+queue.assert_pushed_where::<SendToSlackChannelJob>(|job| {
+    job.text.as_deref().is_some_and(|text| text.contains("subscriber"))
+        && job.queue() == "default"
+});
+# }
 ```
 
 Other available assertions include `assert_nothing_pushed()`, `assert_not_pushed::<SendToSlackChannelJob>()`, and `queue.pushed::<SendToSlackChannelJob>()` to inspect all recorded alerts. Blocks are available as `job.blocks`, and optional properties are public fields. The queue fake also captures synchronous jobs; use `except::<SendToSlackChannelJob>()` or drop the queue fake when you want the job to execute.
@@ -46,7 +55,7 @@ use spatie_slack_alerts::SlackAlert;
 let http = client::fake();
 let alert = app.resolve::<SlackAlert>().await;
 
-(*alert).clone().sync(true).message("Some message.").await?;
+alert.sync(true).message("Some message.").await?;
 
 http.assert_sent_count(1);
 http.assert_sent(|request| {
@@ -58,17 +67,3 @@ http.assert_sent(|request| {
 ```
 
 Install fakes inside a Laravel test application context. If a test constructs its own application instead of using the test macro's `app` argument, use `app.scope(async || { /* test */ }).await`. Fakes are isolated per application; no real webhook credentials or network calls are needed.
-
-## Package tests
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo test --locked --all-targets --all-features
-cargo test --locked --doc --all-features
-cargo doc --locked --no-deps --all-features
-cargo package --locked
-cargo publish --locked --dry-run
-```
-
-CI runs stable checks on Linux, macOS and Windows, Rust 1.99.0 checks on Linux, a security audit, and tests against the oldest supported Laravel Rust (0.1.0) and the newest available release. README and guide examples are compiled by rustdoc; self-contained delivery examples execute against Laravel HTTP fakes.

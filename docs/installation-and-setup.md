@@ -31,7 +31,7 @@ SLACK_ALERT_ENABLED=true
 SLACK_ALERT_QUEUE=default
 ```
 
-Alternatively, customize the package's typed configuration in `with_config`. The provider registers defaults before application configuration and resolves `SlackAlert` lazily from the final settings:
+Alternatively, customize the package's configuration in `with_config`:
 
 ```rust
 # use laravel::Application;
@@ -54,4 +54,4 @@ let app = Application::configure()
 
 Missing or empty webhook settings skip delivery. Invalid configured URLs return `Error::InvalidWebhook`. Only HTTP and HTTPS URLs with a host are accepted. Webhook URLs contain credentials; do not put real ones in source control. The configuration, alert and job Debug implementations redact webhook values.
 
-The package does not require a database driver, Inertia, a view engine, migrations, or an installation command. For queued production delivery, configure a normal Laravel [queue connection and worker](https://laravel.com/rust/docs/queues). If you choose the database connection, enable the application's database driver and create Laravel's queue tables there. Tests use Laravel's synchronous queue fallback.
+For queued production delivery, configure a Laravel [queue connection and worker](https://laravel.com/rust/docs/queues). If you choose the database connection, enable the application's database driver and create Laravel's queue tables there.
