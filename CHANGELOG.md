@@ -2,6 +2,10 @@
 
 All notable changes to `spatie-laravel-slack-alerts` will be documented in this file.
 
+## 0.1.2 - 2026-12-07
+
+- Require serde_json 1.0.157 or later to address RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
 ## 0.1.1 - 2026-12-03
 
 - Select webhooks, queues and message options directly on an injected `SlackAlert`, without cloning it. Selectors now borrow the service and return an independent configured copy.
