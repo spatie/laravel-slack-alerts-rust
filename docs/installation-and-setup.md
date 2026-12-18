@@ -9,7 +9,9 @@ You can install the package via Cargo:
 cargo add spatie-laravel-slack-alerts
 ```
 
-Requires Rust 1.99+, Laravel Rust `>=0.1.0, <1.0` and Laravel Package Tools `>=0.1.5, <1.0`.
+Requires Rust 1.99+, Laravel Rust `>=0.3.0, <1.0` and Laravel Package Tools `>=0.1.10, <1.0`.
+
+`service_provider()` returns `spatie_package_tools::Package<spatie_slack_alerts::Config>`. The package-owned marker keeps this provider distinct from other nested package providers.
 
 Register the provider in your application's `src/app.rs`:
 

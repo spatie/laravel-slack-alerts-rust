@@ -34,7 +34,7 @@ You can install the package via Cargo:
 cargo add spatie-laravel-slack-alerts
 ```
 
-Requires Rust 1.99+, Laravel Rust `>=0.1.0, <1.0`, and Laravel Package Tools `>=0.1.5, <1.0`.
+Requires Rust 1.99+, Laravel Rust `>=0.3.0, <1.0`, and Laravel Package Tools `>=0.1.10, <1.0`.
 
 Register the provider in your application's `src/app.rs`:
 
