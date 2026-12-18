@@ -16,6 +16,6 @@ cargo package --locked
 cargo publish --locked --dry-run
 ```
 
-CI runs stable checks on Linux, macOS and Windows, Rust 1.99.0 checks on Linux, a security audit, and tests against the oldest supported Laravel Rust (0.1.0) and the newest available release. README and guide examples are compiled by rustdoc; self-contained delivery examples execute against Laravel HTTP fakes.
+CI runs stable checks on Linux, macOS and Windows, Rust 1.99.0 checks on Linux, a security audit, and tests against Laravel Rust 0.3, 0.4 and the newest available release with Package Tools 0.1.10 or newer. README and guide examples are compiled by rustdoc; self-contained delivery examples execute against Laravel HTTP fakes.
 
 Keep user documentation in `docs/` and maintainer instructions here or in [RELEASING](RELEASING.md). Use lists rather than wide documentation tables; do not add compatibility or parity pages.

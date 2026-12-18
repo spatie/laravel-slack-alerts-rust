@@ -155,8 +155,8 @@ impl std::fmt::Debug for SlackAlert {
 }
 
 /// Register Slack settings and the injectable alert builder using Laravel package tools.
-pub fn service_provider() -> Package {
-    Package::new("slack-alerts")
+pub fn service_provider() -> Package<Config> {
+    Package::<Config>::new("slack-alerts")
         .config(|config, env| {
             config.set(Config::from_env(env));
         })
